@@ -60,6 +60,10 @@ async function request<T>(path: string, method = "GET", body?: unknown, options:
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: options.signal,
   });
+  if (response.status === 401) {
+    // Not signed in: go to the hub login (also when this page is inside the hub).
+    window.top!.location.href = import.meta.env.VITE_HUB_URL ?? "http://localhost:4000";
+  }
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new ApiError(errorMessage(data, response.status), response.status);
   if (method !== "GET") writeListener?.(method, path, profileId);

@@ -450,8 +450,8 @@ def get_period_return(
 
 
 @router.get("/backups")
-def get_backups():
-    return backups.list_backups()
+def get_backups(db=Depends(get_db)):
+    return backups.list_backups(db)
 
 
 @router.post("/export")

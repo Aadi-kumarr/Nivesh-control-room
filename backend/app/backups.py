@@ -14,6 +14,12 @@ from pathlib import Path
 from bson import json_util
 
 BACKUP_ROOT = Path(__file__).resolve().parents[2] / "data" / "backups"
+
+
+def _root(db) -> Path:
+    """The first account (the original database) keeps data/backups/; every other user
+    gets data/backups/<their database name>/, so snapshots never mix or overwrite."""
+    return BACKUP_ROOT if db.name == os.environ.get("DB_NAME") else BACKUP_ROOT / db.name
 AUTO_KEEP = 50
 DAILY_KEEP = 365
 
@@ -67,12 +73,12 @@ def _prune(folder: Path, pattern: re.Pattern, keep: int, order) -> None:
         path.unlink()
 
 
-def _mirror(path: Path, kind: str, pattern: re.Pattern, keep: int, order) -> None:
+def _mirror(path: Path, kind: str, pattern: re.Pattern, keep: int, order, sub: Path = Path()) -> None:
     """Copy to BACKUP_MIRROR_DIR/<kind>, with the same limits as the local folder.
     As locally, only files with our snapshot names are ever deleted."""
     mirror_dir = os.environ.get("BACKUP_MIRROR_DIR", "").strip()
     if mirror_dir:
-        folder = Path(mirror_dir) / kind
+        folder = Path(mirror_dir) / sub / kind
         folder.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, folder / path.name)
         _prune(folder, pattern, keep, order)
@@ -80,7 +86,8 @@ def _mirror(path: Path, kind: str, pattern: re.Pattern, keep: int, order) -> Non
 
 def _take(db, kind: str, stem: str, pattern: re.Pattern, keep: int, order) -> tuple:
     """Write one snapshot, then prune and mirror. Returns (file name or None, warnings)."""
-    folder = BACKUP_ROOT / kind
+    root = _root(db)
+    folder = root / kind
     try:
         path = _write_new(folder, stem, snapshot_text(db))
     except Exception as exc:  # disk, permission or database errors must not reach the caller
@@ -93,7 +100,7 @@ def _take(db, kind: str, stem: str, pattern: re.Pattern, keep: int, order) -> tu
     except OSError as exc:
         warnings.append(f"Backup retention failed for {kind} ({exc}). Snapshot was written.")
     try:
-        _mirror(path, kind, pattern, keep, order)
+        _mirror(path, kind, pattern, keep, order, root.relative_to(BACKUP_ROOT))
     except OSError as exc:
         warnings.append(f"Backup mirror failed for {path.name} ({exc}). Local copy was written.")
     return path.name, warnings
@@ -103,7 +110,7 @@ def ensure_daily(db) -> list:
     """Take today's daily snapshot if there isn't one yet. Returns warnings."""
     stem = f"nivesh-{datetime.now():%Y%m%d}"
     with _lock:
-        if (BACKUP_ROOT / "daily" / f"{stem}.json").exists():
+        if (_root(db) / "daily" / f"{stem}.json").exists():
             return []
         _, warnings = _take(db, "daily", stem, DAILY_NAME, DAILY_KEEP, lambda p: p.name)
     return warnings
@@ -123,18 +130,18 @@ def export(db) -> Path:
     Unlike the automatic snapshots this raises, so the person who asked sees the failure."""
     with _lock:
         return _write_new(
-            BACKUP_ROOT / "exports", f"nivesh-export-{datetime.now():%Y%m%d-%H%M%S}", snapshot_text(db)
+            _root(db) / "exports", f"nivesh-export-{datetime.now():%Y%m%d-%H%M%S}", snapshot_text(db)
         )
 
 
-def write_profile_backup(stem: str, text: str) -> Path:
+def write_profile_backup(stem: str, text: str, db) -> Path:
     """A deleted profile's data, to profiles/. Never pruned or mirrored. Raises on failure,
     so the profile is only deleted once its backup is on disk."""
     with _lock:
-        return _write_new(BACKUP_ROOT / "profiles", stem, text)
+        return _write_new(_root(db) / "profiles", stem, text)
 
 
-def list_backups() -> dict:
+def list_backups(db) -> dict:
     """Snapshots by folder, newest first. "manual" is the JSON directly in data/backups/."""
 
     def describe(folder: Path) -> list:
@@ -151,10 +158,11 @@ def list_backups() -> dict:
             for path in files
         ]
 
+    root = _root(db)
     return {
-        "auto": describe(BACKUP_ROOT / "auto"),
-        "daily": describe(BACKUP_ROOT / "daily"),
-        "exports": describe(BACKUP_ROOT / "exports"),
-        "profiles": describe(BACKUP_ROOT / "profiles"),
-        "manual": describe(BACKUP_ROOT),
+        "auto": describe(root / "auto"),
+        "daily": describe(root / "daily"),
+        "exports": describe(root / "exports"),
+        "profiles": describe(root / "profiles"),
+        "manual": describe(root),
     }

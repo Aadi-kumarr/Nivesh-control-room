@@ -262,7 +262,7 @@ def delete_profile(profile_id: str, db=Depends(get_db)):
         )
         slug = re.sub(r"[^a-z0-9]+", "-", profile["name_key"]).strip("-") or "profile"
         try:
-            path = backups.write_profile_backup(f"profile-{slug}-{datetime.now():%Y%m%d-%H%M%S}", text)
+            path = backups.write_profile_backup(f"profile-{slug}-{datetime.now():%Y%m%d-%H%M%S}", text, db)
         except OSError as exc:
             raise HTTPException(500, f"Backup was not saved ({exc}). Nothing was deleted.") from exc
 
