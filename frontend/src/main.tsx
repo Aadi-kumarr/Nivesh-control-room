@@ -12,7 +12,7 @@ const InstrumentPage = lazy(() => import("./pages/InstrumentPage").then((m) => (
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
       <DataProvider>
         <Routes>
           <Route element={<Layout />}>

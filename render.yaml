@@ -1,0 +1,17 @@
+# Render blueprint: creates the Nivesh API service. Secrets are left blank on purpose;
+# you enter them in Render's dashboard so they never sit in git.
+services:
+  - type: web
+    name: nivesh
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGO_URL
+        sync: false
+      - key: AUTH_SECRET
+        sync: false
+      - key: DB_NAME
+        value: nivesh
+      - key: FX_DISCOUNT_INR
+        value: "1"

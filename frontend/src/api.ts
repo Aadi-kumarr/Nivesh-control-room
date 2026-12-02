@@ -54,7 +54,8 @@ async function request<T>(path: string, method = "GET", body?: unknown, options:
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (profileId) headers["X-Profile-Id"] = profileId;
-  const response = await fetch(`/api${path}`, {
+  // BASE_URL is "/" locally and "/apps/nivesh/" when hosted under the hub.
+  const response = await fetch(`${import.meta.env.BASE_URL}api${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -62,7 +63,9 @@ async function request<T>(path: string, method = "GET", body?: unknown, options:
   });
   if (response.status === 401) {
     // Not signed in: go to the hub login (also when this page is inside the hub).
-    window.top!.location.href = import.meta.env.VITE_HUB_URL ?? "http://localhost:4000";
+    // Hosted behind the hub, "/" is the hub itself; locally the hub runs on port 4000.
+    window.top!.location.href =
+      import.meta.env.VITE_HUB_URL ?? (import.meta.env.BASE_URL === "/" ? "http://localhost:4000" : "/");
   }
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new ApiError(errorMessage(data, response.status), response.status);
