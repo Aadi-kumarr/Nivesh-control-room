@@ -30,7 +30,7 @@ app.include_router(router)
 app.include_router(profiles_router)
 
 
-@app.get("/api/health")
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 def health(db=Depends(get_db)):
     try:
         db.command("ping")
